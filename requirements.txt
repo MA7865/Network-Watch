@@ -1,0 +1,8 @@
+scapy
+psutil
+geoip2
+pandas
+streamlit>=1.37
+streamlit-autorefresh
+plotly
+pynput; sys_platform != "win32"

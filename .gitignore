@@ -1,0 +1,11 @@
+.github
+__pycache__/
+*.pyc
+.venv/
+venv/
+netwatch.db
+data/
+*.mmdb
+*.pcap
+*.pcapng
+.env
