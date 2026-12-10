@@ -38,7 +38,7 @@ def _new_counter():
     return {"bytes_up": 0, "bytes_down": 0, "packets": 0}
 
 
-_window = defaultdict(_new_counter)  # (pid, process, proto, dst_ip, dst_port) -> counters
+_window = defaultdict(_new_counter)  # (proto, local_port, dst_ip, dst_port) -> counters
 
 
 # ---------------------------------------------------------------- process mapping
@@ -84,9 +84,9 @@ def _refresher():
         for k in [k for k, v in _conn_cache.items() if now - v[1] > CACHE_TTL]:
             _conn_cache.pop(k, None)
         n += 1
-        if n % 30 == 0:
+        if n % 60 == 0:
             _refresh_local_ips()
-        _stop.wait(1)
+        _stop.wait(0.5)
 
 
 # ---------------------------------------------------------------- packet handling
@@ -128,8 +128,7 @@ def _on_packet(pkt):
     if remote_ip.startswith("127.") or remote_ip == "::1":
         return  # skip loopback
 
-    pid, name = get_process_for_port(local_port, proto)
-    key = (pid, name, proto, remote_ip, remote_port)
+    key = (proto, local_port, remote_ip, remote_port)  # the app is resolved at flush time
     with _lock:
         agg = _window[key]
         agg["bytes_up" if direction == "up" else "bytes_down"] += len(pkt)
@@ -152,6 +151,14 @@ def _flush(window):
     if not data:
         return
     window_start = float(int(time.time() // window * window) - window)
+    # Resolve the app now (not per packet): the port cache has had time to catch up,
+    # so fewer connections end up as "unknown".
+    merged = {}
+    for (proto, local_port, dst_ip, dst_port), c in data.items():
+        pid, name = get_process_for_port(local_port, proto)
+        agg = merged.setdefault((pid, name, proto, dst_ip, dst_port), _new_counter())
+        for k in agg:
+            agg[k] += c[k]
     rows = [
         {
             "window_start": window_start,
@@ -164,7 +171,7 @@ def _flush(window):
             "bytes_down": c["bytes_down"],
             "packets": c["packets"],
         }
-        for (pid, name, proto, dst_ip, dst_port), c in data.items()
+        for (pid, name, proto, dst_ip, dst_port), c in merged.items()
     ]
     _emit(rows)
 
