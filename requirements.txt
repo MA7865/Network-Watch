@@ -5,3 +5,4 @@ pandas
 streamlit>=1.37
 streamlit-autorefresh
 plotly
+streamlit-plotly-events
